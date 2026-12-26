@@ -1,0 +1,46 @@
+name: CI
+
+# Static analysis and widget tests of the operator app. The tests cover the
+# screens before the MQTT connection (login, registration); they need no broker.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze-and-test:
+    name: analyze and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.4"     # pinned (Dart 3.14.4; pubspec: sdk ^3.12.2); bump deliberately
+          cache: true
+      - run: flutter --version
+      - name: Dependencies
+        run: flutter pub get
+      - name: Static analysis (errors and warnings fail; deprecation infos are reported)
+        run: flutter analyze --no-fatal-infos
+      - name: Widget tests
+        run: |
+          mkdir -p reports
+          flutter test --reporter expanded --file-reporter "json:reports/flutter-test.json"
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flutter-test
+          path: reports/
+          if-no-files-found: ignore
